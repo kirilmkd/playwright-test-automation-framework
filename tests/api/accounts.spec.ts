@@ -1,14 +1,10 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../../src/fixtures/apiTest";
 import Ajv from "ajv";
-import { ApiClient } from "../../src/apiClient";
-import { getConfiguredAccountId } from "../../src/testUtils";
 
 const ajv = new Ajv();
 
-test("API Happy Path - Get Account", async ({ page }) => {
-  const client = new ApiClient();
-  const accountId = await getConfiguredAccountId(page);
-  const response = await client.getAccount(accountId);
+test("API Happy Path - Get Account", async ({ apiClient, accountId }) => {
+  const response = await apiClient.getAccount(accountId);
   expect(response.status).toBe(200);
 
   const schema = {
@@ -23,4 +19,12 @@ test("API Happy Path - Get Account", async ({ page }) => {
   const valid = validate(response.data);
   expect(valid, `Schema errors: ${JSON.stringify(validate.errors)}`).toBeTruthy();
   expect(Number.isFinite(response.data.balance)).toBeTruthy();
+});
+
+test("Get Customer Accounts", async ({ apiClient, apiCustomerId, accountId }) => {
+  const response = await apiClient.getCustomerAccounts(apiCustomerId);
+
+  expect(response.status).toBe(200);
+  expect(Array.isArray(response.data)).toBeTruthy();
+  expect(response.data.map((account) => String(account.id))).toContain(accountId);
 });

@@ -1,10 +1,17 @@
 {
-  "name": "quipu-qa-framework",
+  "name": "playwright-test-automation-framework",
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "playwright test",
+    "test:api": "playwright test --project=api --grep-invert @mutating",
+    "test:api:all": "playwright test --project=api",
+    "test:ui": "playwright test --project=ui",
+    "test:e2e": "playwright test --project=e2e",
+    "test:mutating": "playwright test --grep @mutating",
+    "test:headed": "playwright test --headed",
+    "test:ui:headed": "playwright test --project=ui --headed"
   },
   "keywords": [],
   "author": "",

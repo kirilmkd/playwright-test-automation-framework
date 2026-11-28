@@ -2,15 +2,16 @@
 import { defineConfig } from "@playwright/test";
 import config from "./src/regionConfig";
 
-declare const process: {
-  env: Record<string, string | undefined>;
-};
-
 export default defineConfig({
   testDir: "./tests",
   outputDir: "test-results",
+  projects: [
+    { name: "api", testDir: "./tests/api" },
+    { name: "ui", testDir: "./tests/ui" },
+    { name: "e2e", testDir: "./tests/e2e" },
+  ],
   use: {
-    baseURL: config.webBaseUrl,   // region-specific web URL
+    baseURL: config.webBaseUrl,
     headless: true,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
