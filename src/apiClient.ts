@@ -9,7 +9,9 @@ export class ApiClient {
   }
 
   async getAccount(accountId: string) {
-    return axios.get(`${this.baseUrl}/accounts/${accountId}`);
+    return axios.get(`${this.baseUrl}/accounts/${accountId}`, {
+      headers: { Accept: "application/json" },
+    });
   }
 
   async createCustomer(data: any) {
