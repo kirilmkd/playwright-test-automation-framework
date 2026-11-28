@@ -1,25 +1,33 @@
-# Quipu QA Framework
+# Playwright Test Automation Framework
 
 ## Overview
 
-This repository is a multi-region Playwright + TypeScript test framework built for the Quipu QA Challenge. It demonstrates a modular structure where API and Web layers are independently runnable but share configuration and utilities.
+This repository is a multi-region Playwright + TypeScript framework with separately runnable API, UI, and end-to-end layers, backed by shared configuration and fixtures.
 
 Chosen application: ParaBank demo site (web UI + REST API) hosted at https://parabank.parasoft.com/parabank. ParaBank is suitable because it models banking flows; note that it may contain intentional defects or periodic data resets — any such behaviors are called out in test failure contexts.
 
 Key goals covered:
-- API and Web layers runnable independently but sharing `src` utilities.
+- API, UI, and E2E layers runnable independently with shared fixtures and utilities.
 - Region switching via configuration files under `config/regions/*.json` without changing test code.
 - Happy path, error state, and schema/edge-case checks (API tests include schema validation via `ajv`).
-- At least one Web test reuses an API call for setup/verification.
-- CI workflow to run API and Web layers independently or together.
+- End-to-end tests verify behavior across the UI and API.
+- CI workflow runs API, UI, and E2E jobs independently or together.
 
 ## Repository Layout
 
-- `src/` — shared helpers and clients (e.g., `apiClient.ts`, `regionConfig.ts`).
+- `src/api/` — typed API client and API response types.
+- `src/components/` — reusable UI components such as account navigation.
+- `src/fixtures/test.ts` — browser-backed authentication and test-data lifecycle fixtures.
+- `src/fixtures/apiTest.ts` — API-only fixtures; discovers the configured customer and account via REST.
+- `src/pages/` — page objects for login, registration, account overview, and transfers.
+- `src/testData/` — test-data factories.
+- `src/utils/` — shared setup/lifecycle helpers.
+- `src/regionConfig.ts` — validated, centralized configuration loader.
 - `config/regions/*.json` — per-region configuration (base URLs, credentials, locale, currency).
-- `tests/api/` — API tests (use `ApiClient`).
-- `tests/web/` — Playwright web tests.
-- `.github/workflows/ci.yml` — CI workflow with `api-tests` and `web-tests` jobs.
+- `tests/api/` — API-focused tests.
+- `tests/ui/` — UI-only tests.
+- `tests/e2e/` — cross-layer and end-to-end user journeys.
+- `.github/workflows/ci.yml` — separate API, UI, and E2E jobs.
 
 ## Prerequisites
 
@@ -30,7 +38,7 @@ On Windows PowerShell you may need to allow script execution or use `npm.cmd` if
 
 ## Install dependencies
 
-Install packages and Playwright browsers:
+Install packages and Playwright browsers for UI/E2E tests:
 
 ```bash
 npm ci
@@ -72,92 +80,91 @@ npx playwright test
 Run all tests:
 
 ```bash
-npx playwright test
+npm test
 ```
 
 Run only API tests:
 
 ```bash
-npx playwright test tests/api --reporter=list
+npm run test:api
 ```
 
-Run only Web tests:
+Run all API tests, including state-changing tests:
 
 ```bash
-npx playwright test tests/web --reporter=list
+npm run test:api:all
+```
+
+Run only UI tests:
+
+```bash
+npm run test:ui
+```
+
+Run end-to-end tests:
+
+```bash
+npm run test:e2e
 ```
 
 Run a single test file:
 
 ```bash
-npx playwright test tests/web/login.spec.ts
+npx playwright test tests/ui/login.spec.ts
 ```
 
-## Test design notes
-
-- `src/regionConfig.ts` loads region JSON and exports a config object; tests import that to obtain `apiBaseUrl`, `webBaseUrl`, and credentials.
-- `ApiClient` encapsulates HTTP calls via `axios` and is reused by both API tests and Web tests for setup/verification.
-- API tests use `ajv` for schema validation (see `tests/api/accounts.spec.ts`).
-- Web tests are Playwright-based and include at least one test that verifies data produced/validated by the API layer (see `tests/web/login.spec.ts`).
-
-## Tests: what, why, how
-
-This project contains a small suite of API and Web tests. Below is a concise list of the test files, what each verifies, why it's included, and how it performs the check.
-
-- [tests/api/accounts.spec.ts](tests/api/accounts.spec.ts#L1-L40)
-	- What: API happy-path for account retrieval (`GET /accounts/:id`) with schema validation.
-	- Why: Confirms the API returns expected structure and types for a normal account lookup (happy path).
-	- How: Uses `ApiClient.getAccount()` to fetch account data, asserts `status === 200`, validates the response body with `ajv` against a small JSON schema, and checks the `balance` is numeric.
-
-- [tests/api/error_and_idempotency.spec.ts](tests/api/error_and_idempotency.spec.ts#L1-L80)
-	- What: Two API checks — invalid payload (expects 4xx) and idempotency for safe reads.
-	- Why: Ensures API error handling for bad inputs and that read operations are stable and idempotent.
-	- How: Sends a deliberately invalid create request and asserts a 4xx client error; calls `getAccount()` twice and compares stable identifiers to ensure repeated reads return consistent results.
-
-- [tests/api/data_isolation.spec.ts](tests/api/data_isolation.spec.ts#L1-L120)
-	- What: Per-test resource creation and cleanup (test data isolation).
-	- Why: Demonstrates creation of isolated test data and best-effort cleanup to avoid collisions between tests.
-	- How: Calls `createTestCustomer()` (which tries the API first and falls back to a Playwright web registration if needed), verifies existence via API GET when possible or by creating a second unique user, and attempts cleanup with `safeDeleteCustomer()`.
-
-- [tests/web/login.spec.ts](tests/web/login.spec.ts#L1-L60)
-	- What: Cross-layer integration — verifies that an account obtained via the API is visible in the web UI.
-	- Why: Shows how web tests can reuse API operations for setup/verification (reduces UI flakiness and speeds tests).
-	- How: Calls `ApiClient.getAccount()` to inspect data, then uses Playwright to log in and assert the `Accounts Overview` page and the account link are present.
-
-- [tests/web/negative_and_idempotency.spec.ts](tests/web/negative_and_idempotency.spec.ts#L1-L120)
-	- What: Web negative test (bad login) and a UI idempotency/edge-case (double-submit transfer).
-	- Why: Covers common error paths and validates the UI handles duplicate/rapid actions safely.
-	- How: Submits invalid credentials and asserts the displayed login error; for idempotency, logs in, navigates to the transfer form, submits twice quickly, and asserts either a network-level status indicating a duplicate or a DOM indicator of duplicate/success.
-
-Supporting utilities and files used by the tests:
-
-- `src/apiClient.ts` — central HTTP client used by API tests and reused in web tests for setup/verification.
-- `src/regionConfig.ts` — loads the region-specific JSON (`config/regions/*.json`) so tests can switch regions by setting the `REGION` env var.
-- `src/testUtils.ts` — helper utilities: `uniqueUsername()`, `createTestCustomer()` (API-first, web fallback), `safeDeleteCustomer()` (best-effort deletion).
-
-Run a specific test file with Playwright (example):
+Run the UI suite in a visible browser:
 
 ```bash
-npx playwright test tests/api/accounts.spec.ts
+npm run test:ui:headed
 ```
 
+The API and E2E layers include tagged mutating tests, which may leave customer records, accounts, transactions, loans, or positions in the public demo. `npm run test:api` excludes API mutations by default; `npm run test:api:all` includes them. CI excludes mutations by default unless `include_mutating` is enabled in a manual workflow run.
+
+Run tests tagged as mutating (bank data, balances, loans, and positions):
+
+```bash
+npm run test:mutating
+```
+
+These tests can leave data behind in the public demo. Run them only when that side effect is acceptable.
+
+## Test layers and patterns
+
+- Page objects keep browser selectors and actions out of test bodies (`src/pages/`).
+- `AccountNavigation` is a reusable component shared by account pages.
+- Fixtures in `src/fixtures/apiTest.ts` discover a customer and account using API calls only; they do not depend on a browser page.
+- Fixtures in `src/fixtures/test.ts` provide browser-backed authentication, generated customer data, and customer setup/cleanup.
+- `ApiClient` owns HTTP configuration and typed account/customer operations (`src/api/`).
+- `createCustomerData()` creates unique test customers (`src/testData/`).
+- `src/regionConfig.ts` validates region JSON and supports environment overrides: `REGION`, `WEB_BASE_URL`, `API_BASE_URL`, `TEST_USERNAME`, and `TEST_PASSWORD`.
+- Keep API, UI, and E2E tests in separate folders and run them independently with the npm scripts above.
+
+### Current test coverage
+
+- `tests/api/` — API-only account, customer, transaction, and position reads; invalid-payload handling; and tagged state-changing workflows.
+- `tests/ui/` — login-page rendering and invalid-login behavior.
+- `tests/e2e/` — configured user's account checked across UI/API, customer data isolation, plus the transfer journey.
 
 ## CI (GitHub Actions)
 
-The workflow file is at `.github/workflows/ci.yml` and defines two jobs: `api-tests` and `web-tests`. The workflow runs on `push`, `pull_request`, and can be manually dispatched.
+The workflow file is at `.github/workflows/ci.yml` and defines separate API, UI, and E2E jobs. It runs on `push`, `pull_request`, and can be manually dispatched.
 
-To run selectively via the GitHub UI `Run workflow` button, set the `run` input to `api`, `web`, or `all`.
+To run selectively via the GitHub UI `Run workflow` button, set `run` to `api`, `ui`, `e2e`, or `all`. The `web` option runs both UI and E2E jobs. Mutating tests are excluded by default; enable `include_mutating` to include them in API and E2E runs.
 
 ## Known caveats
 
 - ParaBank is a public demo application; test data may reset and some endpoints are intentionally limited. Tests use assertions that tolerate expected demo behavior where appropriate (schema validation, numeric checks rather than strict business logic values).
+- ParaBank's documented API login accepts the password in the URL path, and its customer-update endpoint accepts the password in query parameters. The API-only fixture uses these only with the public demo credentials; do not use these endpoints with private credentials because URLs can be recorded in server and proxy logs.
+- Position history is currently a known demo API failure: the documented endpoint returns HTTP 400 even for an existing position. Its test is marked as an expected failure so the rest of the suite can continue.
+- Global administration operations (`cleanDB`, `initializeDB`, `setParameter`, and JMS listener controls) are not run against the shared public demo; they require an isolated ParaBank instance.
 
 ### Test data cleanup caveats
 
 - ParaBank (the chosen demo app) does not expose a public admin API to delete customers or accounts. This means tests that create data (customers, accounts, transfers) cannot reliably remove that data via a supported server-side endpoint.
 - Some consequences:
-	- `safeDeleteCustomer()` attempts an API `DELETE /customers/{id}` and returns true if successful, but for ParaBank that endpoint typically does not exist and the attempt will fail or return 404.
-	- The framework includes a web-based registration fallback (`createTestCustomer()` will try the API first, then run a headless Playwright registration flow). The web fallback also cannot delete the account after creation because the UI provides no bulk or admin deletion capability.
+	- `CustomerSetup` attempts an API `DELETE /customers/{id}` and reports unsupported deletion, but for ParaBank that endpoint typically does not exist.
+	- The framework includes a web-based registration fallback when the API does not expose customer creation. The web fallback also cannot delete the account after creation because the UI provides no bulk or admin deletion capability.
 	- Over time test-created accounts persist in the public demo instance until the service resets its demo data (which is out of test control). This is expected for public demo apps and not a framework bug.
 
 - Why this happens:
@@ -165,8 +172,8 @@ To run selectively via the GitHub UI `Run workflow` button, set the `run` input 
 	- Security concerns: allowing arbitrary deletion via public endpoints could be abused, so delete/admin APIs are normally restricted to privileged environments.
 
 - How the framework handles it:
-	- Best-effort deletion: `safeDeleteCustomer()` calls an API delete if available and otherwise returns false.
-	- Isolation by construction: tests create uniquely-named customers using `uniqueUsername()` so created accounts are unlikely to collide with each other or with real users.
+	- Best-effort deletion: the customer setup fixture calls API deletion when available and treats unsupported deletion as an expected limitation.
+	- Isolation by construction: the customer factory uses unique usernames so created accounts are unlikely to collide.
 	- Tests clean up when possible and otherwise assert properties that don't rely on deletion (e.g., uniqueness, idempotency, or expected error codes).
 
 - Recommended mitigations for real projects or when you control the test environment:

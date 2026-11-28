@@ -1,32 +1,39 @@
-import { test, expect } from "@playwright/test";
-import { ApiClient } from "../../src/apiClient";
-import { getConfiguredAccountId } from "../../src/testUtils";
+import axios from "axios";
+import { test, expect } from "../../src/fixtures/apiTest";
 
 test.describe("API Error and Idempotency", () => {
-  test("Invalid payload returns 4xx", async () => {
-    const client = new ApiClient();
-    // Send clearly invalid payload
-    let err: any = null;
+  test("Invalid payload returns 4xx", async ({ apiClient }) => {
+    let status: number | undefined;
     try {
-      await client.createCustomer({ invalid: "field" });
-    } catch (e: any) {
-      err = e;
+      await apiClient.createCustomer({
+        firstName: "",
+        lastName: "",
+        address: "",
+        city: "",
+        state: "",
+        zipCode: "",
+        phoneNumber: "",
+        ssn: "",
+        username: "",
+        password: "",
+      });
+    } catch (error) {
+      if (!axios.isAxiosError(error)) {
+        throw error;
+      }
+      status = error.response?.status;
     }
 
-    expect(err).toBeTruthy();
-    const status = err?.response?.status;
-    expect(status && status >= 400 && status < 500).toBeTruthy();
+    expect(status).toBeGreaterThanOrEqual(400);
+    expect(status).toBeLessThan(500);
   });
 
-  test("Idempotency: repeated GET returns same result", async ({ page }) => {
-    const client = new ApiClient();
-    const accountId = await getConfiguredAccountId(page);
-    const r1 = await client.getAccount(accountId);
+  test("Idempotency: repeated GET returns same result", async ({ apiClient, accountId }) => {
+    const r1 = await apiClient.getAccount(accountId);
     expect(r1.status).toBe(200);
-    const r2 = await client.getAccount(accountId);
+    const r2 = await apiClient.getAccount(accountId);
     expect(r2.status).toBe(200);
-    // Basic equality check for stable fields
-    expect(r1.data.accountId || r1.data.id).toBeTruthy();
-    expect(r1.data.accountId || r1.data.id).toEqual(r2.data.accountId || r2.data.id);
+    expect(String(r1.data.id)).toBe(accountId);
+    expect(String(r2.data.id)).toBe(accountId);
   });
 });

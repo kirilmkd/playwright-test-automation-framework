@@ -1,4 +1,4 @@
-Quipu QA Framework — Release Blurb
+Playwright Test Automation Framework — Release Blurb
 
 Short description
 - A multi-region Playwright + TypeScript test framework for API and Web layers, using the ParaBank public demo as the target.
