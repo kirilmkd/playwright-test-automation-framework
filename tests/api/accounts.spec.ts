@@ -1,12 +1,14 @@
 import { test, expect } from "@playwright/test";
 import Ajv from "ajv";
 import { ApiClient } from "../../src/apiClient";
+import { getConfiguredAccountId } from "../../src/testUtils";
 
 const ajv = new Ajv();
 
-test("API Happy Path - Get Account", async () => {
+test("API Happy Path - Get Account", async ({ page }) => {
   const client = new ApiClient();
-  const response = await client.getAccount("12345");
+  const accountId = await getConfiguredAccountId(page);
+  const response = await client.getAccount(accountId);
   expect(response.status).toBe(200);
 
   const schema = {

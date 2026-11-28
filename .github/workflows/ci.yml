@@ -10,6 +10,11 @@ on:
       run:
         description: 'Which tests to run: all, api, web'
         required: true
+        type: choice
+        options:
+          - all
+          - api
+          - web
         default: 'all'
 
 jobs:
@@ -33,7 +38,18 @@ jobs:
         run: npx playwright install --with-deps
 
       - name: Run API tests
-        run: npx playwright test tests/api --reporter=github
+        run: npx playwright test tests/api
+
+      - name: Upload API test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-test-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 14
 
   web-tests:
     name: Web Tests
@@ -56,4 +72,15 @@ jobs:
         run: npx playwright install --with-deps
 
       - name: Run Web tests
-        run: npx playwright test tests/web --reporter=github
+        run: npx playwright test tests/web
+
+      - name: Upload Web test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-test-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,5 +1,31 @@
 import { ApiClient } from "./apiClient";
 import config from "./regionConfig";
+import type { Page } from "@playwright/test";
+
+export async function getConfiguredAccountId(page: Page): Promise<string> {
+  await page.goto(config.webBaseUrl);
+  await page.fill('input[name="username"]', config.credentials.username);
+  await page.fill('input[name="password"]', config.credentials.password);
+  await Promise.all([
+    page.waitForURL("**/overview.htm"),
+    page.locator('input[value="Log In"]').click(),
+  ]);
+
+  const accountHref = await page
+    .locator('a[href*="activity.htm?id="]')
+    .first()
+    .getAttribute("href");
+  if (!accountHref) {
+    throw new Error("No account link found for the configured user");
+  }
+
+  const accountId = new URL(accountHref, config.webBaseUrl).searchParams.get("id");
+  if (!accountId) {
+    throw new Error("Could not read the account ID from the configured user's account link");
+  }
+
+  return accountId;
+}
 
 export function uniqueUsername(prefix = "testuser") {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
